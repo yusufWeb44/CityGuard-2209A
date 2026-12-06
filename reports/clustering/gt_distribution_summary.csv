@@ -1,0 +1,5 @@
+Category,Records,Unique_Incidents,Single_Incidents(size=1),Dup_Incidents(size>=2),Records_in_Dup_Clusters,Max_Cluster_Size,Avg_Dup_Size
+Pothole,225,225,225,0,0,1,0.0
+Streetlight_Fault,225,143,91,52,134,6,2.58
+Urban_Trash,225,203,182,21,43,3,2.05
+Water_Leakage,225,138,91,47,134,6,2.85
