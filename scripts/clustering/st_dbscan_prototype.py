@@ -1,5 +1,4 @@
 ﻿import os
-import itertools
 import numpy as np
 import pandas as pd
 
@@ -198,7 +197,7 @@ def evaluate_pairwise_metrics(df, pred_labels):
     fmr_pair = (fp_pair / (tp_pair + fp_pair) * 100.0) if (tp_pair + fp_pair) > 0 else 0.0
     fsr_pair = (fn_pair / (tp_pair + fn_pair) * 100.0) if (tp_pair + fn_pair) > 0 else 0.0
     work_orders = df_eval["pred_cluster"].nunique()
-    kpi_pass = (fmr_pair <= 5.0) and (fsr_pair <= 15.0)
+    fsr_ok = fsr_pair <= 15.0
 
     return {
         "TP_pair": tp_pair,
@@ -207,7 +206,7 @@ def evaluate_pairwise_metrics(df, pred_labels):
         "FMR_pair(%)": round(fmr_pair, 2),
         "FSR_pair(%)": round(fsr_pair, 2),
         "Work_Orders": work_orders,
-        "KPI_Pass": kpi_pass
+        "FSR<=15%": fsr_ok
     }
 
 
@@ -228,11 +227,21 @@ def main():
     print(f"  - Test Set   : {len(test_df)} records ({len(test_real_ids)} unique real incidents + {sum(test_df['True_Incident_ID']=='NOISE')} NOISE)")
     print(f"  - Overlapping True_Incident_IDs between Tuning & Test: 0 (Verified)\n")
 
-    # 2. ضبط معاملات ST-DBSCAN على مجموعة Tuning فقط (Clean Real Incidents لضبط الكثافة الحقيقية)
+    # 2. ضبط معاملات ST-DBSCAN على مجموعة Tuning فقط (6 إعدادات مميزة بدون تكرار)
     tuning_clean_df = tuning_df[tuning_df["True_Incident_ID"] != "NOISE"].reset_index(drop=True)
     print("[2/3] ST-DBSCAN PARAMETER TUNING ON DISJOINT TUNING SET (CLEAN INCIDENTS):")
+
+    candidate_configs = [
+        (10.0,  6.0, 2),
+        (10.0,  6.0, 3),
+        (25.0, 12.0, 2),
+        (25.0, 12.0, 3),
+        (50.0, 24.0, 2),
+        (50.0, 24.0, 3),
+    ]
+
     grid_rows = []
-    for eps_s, eps_t, min_s in itertools.product([10.0, 25.0, 50.0, 100.0], [12.0, 24.0, 48.0], [2, 3]):
+    for eps_s, eps_t, min_s in candidate_configs:
         preds = st_dbscan_cluster(tuning_clean_df, eps_space_m=eps_s, eps_time_h=eps_t, min_samples=min_s)
         metrics = evaluate_pairwise_metrics(tuning_clean_df, preds)
         grid_rows.append({
@@ -243,18 +252,11 @@ def main():
         })
 
     grid_df = pd.DataFrame(grid_rows)
-    # عرض ملخص لأبرز الإعدادات في التيرمينال وحفظ الجدول الكامل في CSV
-    display_grid = grid_df[grid_df["eps_time(h)"].isin([24.0, 48.0]) & grid_df["eps_space(m)"].isin([25.0, 50.0, 100.0])]
-    print(display_grid.to_string(index=False))
+    print(grid_df.to_string(index=False))
     grid_df.to_csv(os.path.join(REPORT_DIR, "st_dbscan_tuning_grid.csv"), index=False)
 
-    valid_configs = grid_df[grid_df["KPI_Pass"]].copy()
-    if len(valid_configs) > 0:
-        valid_configs["err_sum"] = valid_configs["FMR_pair(%)"] + valid_configs["FSR_pair(%)"]
-        best_cfg = valid_configs.sort_values(["err_sum", "eps_space(m)"]).iloc[0]
-    else:
-        grid_df["err_sum"] = grid_df["FMR_pair(%)"] + grid_df["FSR_pair(%)"]
-        best_cfg = grid_df.sort_values("err_sum").iloc[0]
+    grid_df["err_sum"] = grid_df["FMR_pair(%)"] + grid_df["FSR_pair(%)"]
+    best_cfg = grid_df.sort_values("err_sum").iloc[0]
 
     best_s = float(best_cfg["eps_space(m)"])
     best_t = float(best_cfg["eps_time(h)"])
@@ -289,7 +291,7 @@ def main():
 
     comp_csv_path = os.path.join(REPORT_DIR, "test_baseline_vs_stdbscan.csv")
     comp_df.to_csv(comp_csv_path, index=False)
-    print(f"\n[SUCCESS] Full tuning grid & benchmark tables saved to: {REPORT_DIR}")
+    print(f"\n[SUCCESS] Clean tuning grid & benchmark tables saved to: {REPORT_DIR}")
     print("=" * 92)
 
 

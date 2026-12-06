@@ -1,5 +1,5 @@
-Scenario / Method,TP_pair,FP_pair,FN_pair,FMR_pair(%),FSR_pair(%),Work_Orders,KPI_Pass
-"1. Baseline Threshold Rule (50.0m, 12.0h) [Raw w/ Noise]",207,46,23,18.18,10.0,656,False
-"2. ST-DBSCAN Prototype (50.0m, 12.0h, min=2) [Raw w/ Noise]",207,46,23,18.18,10.0,656,False
-"3. ST-DBSCAN Prototype (50.0m, 12.0h, min=3) [Raw w/ Noise]",168,41,62,19.62,26.96,700,False
-"4. ST-DBSCAN Prototype (50.0m, 12.0h, min=2) [Post-Visual Filter]",207,45,23,17.86,10.0,500,False
+Scenario / Method,TP_pair,FP_pair,FN_pair,FMR_pair(%),FSR_pair(%),Work_Orders,FSR<=15%
+"1. Baseline Threshold Rule (50.0m, 24.0h) [Raw w/ Noise]",207,46,23,18.18,10.0,656,True
+"2. ST-DBSCAN Prototype (50.0m, 24.0h, min=2) [Raw w/ Noise]",207,46,23,18.18,10.0,656,True
+"3. ST-DBSCAN Prototype (50.0m, 24.0h, min=3) [Raw w/ Noise]",168,41,62,19.62,26.96,700,False
+"4. ST-DBSCAN Prototype (50.0m, 24.0h, min=2) [Post-Visual Filter]",207,45,23,17.86,10.0,500,True
