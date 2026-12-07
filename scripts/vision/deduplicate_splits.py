@@ -1,13 +1,12 @@
-import os
 from pathlib import Path
 from PIL import Image
 import imagehash
 
-# إعدادات المسارات والعتبة الصارمة
 BASE_DIR = Path("data/processed")
 SPLITS = ["test", "val", "train"]  # الأولوية لحماية test ثم val ثم train
 CATEGORIES = ["Pothole", "Urban_Trash", "Water_Leakage", "Streetlight_Fault", "Spam_Irrelevant"]
-HASH_THRESHOLD = 4  # نفس العتبة الموثقة في تقريركم (pHash <= 4)
+VALID_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
+HASH_THRESHOLD = 4  # العتبة الصارمة الموثقة (Hamming Distance <= 4)
 
 def get_phash(img_path):
     with Image.open(img_path) as img:
@@ -15,14 +14,14 @@ def get_phash(img_path):
         return imagehash.phash(img)
 
 def clean_all_splits():
-    # نحتفظ بكل البصمات المقبولة عالمياً لمنع أي تكرار داخل أو بين المجموعات
-    global_accepted_hashes = {cat: [] for cat in CATEGORIES}
+    # قائمة موحدة لكل البصمات المقبولة لمنع التكرار والتسرب بين المجموعات والفئات معاً
+    all_accepted_hashes = []
     
     stats = {split: {cat: {"kept": 0, "removed": 0} for cat in CATEGORIES} for split in SPLITS}
 
-    print("=================================================================")
-    print("CITYGUARD STRICT pHASH DEDUPLICATION (INTRA-SPLIT & CROSS-SPLIT)")
-    print("=================================================================\n")
+    print("=========================================================================")
+    print("CITYGUARD STRICT GLOBAL pHASH DEDUPLICATION (INTRA / CROSS-SPLIT / CLASS)")
+    print("=========================================================================\n")
 
     for split in SPLITS:
         print(f"--- Scanning [{split.upper()}] ---")
@@ -31,25 +30,26 @@ def clean_all_splits():
             if not folder.exists():
                 continue
             
-            # ترتيب الملفات لضمان ثبات النتائج
-            files = sorted([f for f in folder.iterdir() if f.is_file() and f.suffix.lower() in [".jpg", ".jpeg", ".png"]])
+            files = sorted([
+                f for f in folder.iterdir() 
+                if f.is_file() and f.suffix.lower() in VALID_EXTENSIONS
+            ])
             
             for file_path in files:
                 try:
                     current_hash = get_phash(file_path)
                     is_duplicate = False
                     
-                    # مقارنة البصمة مع كل الصور المقبولة سابقاً في نفس الفئة (سواء في نفس الـ split أو split سابق)
-                    for existing_hash, existing_path in global_accepted_hashes[cat]:
+                    for existing_hash, existing_split, existing_cat, existing_name in all_accepted_hashes:
                         if (current_hash - existing_hash) <= HASH_THRESHOLD:
                             is_duplicate = True
                             break
                     
                     if is_duplicate:
-                        file_path.unlink()  # حذف الصورة المكررة/المتسربة فوراً
+                        file_path.unlink()
                         stats[split][cat]["removed"] += 1
                     else:
-                        global_accepted_hashes[cat].append((current_hash, str(file_path)))
+                        all_accepted_hashes.append((current_hash, split, cat, file_path.name))
                         stats[split][cat]["kept"] += 1
                         
                 except Exception as e:
@@ -60,9 +60,9 @@ def clean_all_splits():
             print(f"  {cat:<20} -> Kept: {stats[split][cat]['kept']:<5} | Removed (Dups/Leaks): {stats[split][cat]['removed']}")
         print()
 
-    print("=================================================================")
-    print("FINAL CLEAN COUNTS SUMMARY (100% LEAK-FREE):")
-    print("=================================================================")
+    print("=========================================================================")
+    print("FINAL CLEAN COUNTS SUMMARY (100% UNIQUE & LEAK-FREE ACROSS ENTIRE DATASET):")
+    print("=========================================================================")
     for cat in CATEGORIES:
         t_k = stats["train"][cat]["kept"]
         v_k = stats["val"][cat]["kept"]
