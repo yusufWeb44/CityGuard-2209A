@@ -1,0 +1,4 @@
+Pipeline Stage,TP_pair,FP_pair,FN_pair,FMR_pair(%),FSR_pair(%),Work_Orders,FSR<=15%
+"1. Raw Input + Baseline Rule (50m, 24h)",177,25,16,12.38,8.29,655,True
+"2. Raw Input + ST-DBSCAN (50m, 24h, min=2)",177,25,16,12.38,8.29,655,True
+"3. ResNet50 Filter + ST-DBSCAN (50m, 24h, min=2)",163,25,12,13.3,6.86,505,True
