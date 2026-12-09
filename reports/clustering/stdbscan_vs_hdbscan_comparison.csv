@@ -1,0 +1,6 @@
+Method,TP_pair,FP_pair,FN_pair,FMR_pair(%),FSR_pair(%),Work_Orders,FSR<=15%
+"1. Baseline Threshold Rule (50m, 24h)",177,25,16,12.38,8.29,655,True
+"2. ST-DBSCAN (50m, 24h, min_samples=2)",177,25,16,12.38,8.29,655,True
+"3. ST-DBSCAN (100m, 48h, min_samples=2)",178,27,15,13.17,7.77,652,True
+"4. HDBSCAN (50m, 24h, min_cluster=2)",146,11,47,7.01,24.35,663,False
+"5. HDBSCAN (100m, 48h, min_cluster=2)",147,13,46,8.12,23.83,660,False

@@ -1,0 +1,48 @@
+[
+  {
+    "work_order_id": "WO-0001",
+    "cluster_key": "STDB_00000",
+    "category": "Pothole",
+    "report_count": 2,
+    "merged_report_ids": [
+      "RPT-101",
+      "RPT-102"
+    ],
+    "centroid_lat": 40.75014,
+    "centroid_lon": -73.990125,
+    "first_seen": "2026-12-09T09:15:00",
+    "last_seen": "2026-12-09T11:40:00",
+    "max_cv_confidence": 0.96,
+    "status": "PENDING_OPERATOR_APPROVAL"
+  },
+  {
+    "work_order_id": "WO-0002",
+    "cluster_key": "STDB_SINGLE_00001",
+    "category": "Urban_Trash",
+    "report_count": 1,
+    "merged_report_ids": [
+      "RPT-103"
+    ],
+    "centroid_lat": 40.75012,
+    "centroid_lon": -73.99012,
+    "first_seen": "2026-12-09T10:05:00",
+    "last_seen": "2026-12-09T10:05:00",
+    "max_cv_confidence": 0.93,
+    "status": "PENDING_OPERATOR_APPROVAL"
+  },
+  {
+    "work_order_id": "WO-0003",
+    "cluster_key": "STDB_SINGLE_00002",
+    "category": "Water_Leakage",
+    "report_count": 1,
+    "merged_report_ids": [
+      "RPT-104"
+    ],
+    "centroid_lat": 40.782,
+    "centroid_lon": -73.965,
+    "first_seen": "2026-12-09T14:20:00",
+    "last_seen": "2026-12-09T14:20:00",
+    "max_cv_confidence": 0.84,
+    "status": "PENDING_OPERATOR_APPROVAL"
+  }
+]

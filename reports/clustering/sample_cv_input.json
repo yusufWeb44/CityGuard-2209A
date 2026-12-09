@@ -1,0 +1,56 @@
+[
+  {
+    "report_id": "RPT-101",
+    "latitude": 40.7501,
+    "longitude": -73.9901,
+    "timestamp": "2026-12-09T09:15:00",
+    "verified_category": "Pothole",
+    "cv_confidence": 0.96,
+    "route_to_clustering": true
+  },
+  {
+    "report_id": "RPT-102",
+    "latitude": 40.75018,
+    "longitude": -73.99015,
+    "timestamp": "2026-12-09T11:40:00",
+    "verified_category": "Pothole",
+    "cv_confidence": 0.89,
+    "route_to_clustering": true
+  },
+  {
+    "report_id": "RPT-103",
+    "latitude": 40.75012,
+    "longitude": -73.99012,
+    "timestamp": "2026-12-09T10:05:00",
+    "verified_category": "Urban_Trash",
+    "cv_confidence": 0.93,
+    "route_to_clustering": true
+  },
+  {
+    "report_id": "RPT-104",
+    "latitude": 40.782,
+    "longitude": -73.965,
+    "timestamp": "2026-12-09T14:20:00",
+    "verified_category": "Water_Leakage",
+    "cv_confidence": 0.84,
+    "route_to_clustering": true
+  },
+  {
+    "report_id": "RPT-105",
+    "latitude": 40.75015,
+    "longitude": -73.99011,
+    "timestamp": "2026-12-09T12:00:00",
+    "verified_category": "Spam_Irrelevant",
+    "cv_confidence": 0.91,
+    "route_to_clustering": false
+  },
+  {
+    "report_id": "RPT-106",
+    "latitude": 40.761,
+    "longitude": -73.981,
+    "timestamp": "2026-12-09T13:10:00",
+    "verified_category": "Pothole",
+    "cv_confidence": 0.68,
+    "route_to_clustering": false
+  }
+]
