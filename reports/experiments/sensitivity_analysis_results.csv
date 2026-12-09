@@ -1,0 +1,9 @@
+Sensitivity_Axis,Setting,Valid_Loss(%),Spam_Accept(%),FMR_pair(%),FSR_pair(%),Work_Orders
+Spatiotemporal_Window,"eps_space=25m, eps_time=12h",4.37,8.92,16.08,99.04,474
+Spatiotemporal_Window,"eps_space=50m, eps_time=24h",4.37,8.92,16.67,99.04,473
+Spatiotemporal_Window,"eps_space=100m, eps_time=48h",4.37,8.92,17.69,99.03,470
+Spatiotemporal_Window,"eps_space=150m, eps_time=72h",4.37,8.92,21.79,99.02,468
+Spam_Prevalence_Ratio,Spam_Ratio=10% (N=686),2.43,13.24,10.34,94.74,476
+Spam_Prevalence_Ratio,Spam_Ratio=20% (N=772),2.91,7.79,9.15,98.92,482
+Spam_Prevalence_Ratio,Spam_Ratio=35% (N=950),3.56,8.13,13.33,99.76,481
+Co-located_Incidents_Stress,"NYC Dense Urban Baseline (50m, 24h)",4.37,8.92,16.67,99.04,473

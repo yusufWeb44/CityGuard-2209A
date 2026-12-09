@@ -1,0 +1,5 @@
+System_Configuration,Valid_Total,Valid_Auto_Lost,Valid_To_Review,Valid_Loss_Rate(%),Spam_Accepted,Spam_Accept_Rate(%),TP_pair,FP_pair,FN_pair,FMR_pair(%),FSR_pair(%),Work_Orders,Workload_Red(%)
+"1. Control (No Filter, No Clustering)",618,0,0,0.0,157,100.0,0,0,12439,0.0,100.0,775,0.0
+2. Visual Filter Only (ResNet50 >= 0.75),618,27,43,4.37,14,8.92,0,0,12439,0.0,100.0,562,27.48
+3. Clustering Only (ST-DBSCAN 50m/24h),618,0,0,0.0,157,100.0,178,24,12261,11.88,98.57,655,15.48
+4. Integrated CityGuard (Filter + ST-DBSCAN),618,27,43,4.37,14,8.92,120,24,12319,16.67,99.04,473,38.97
