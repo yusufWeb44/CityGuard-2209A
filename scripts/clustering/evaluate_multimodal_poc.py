@@ -1,116 +1,140 @@
 ﻿import os
-import numpy as np
+import json
 import pandas as pd
 from st_dbscan_prototype import (
     split_tuning_test_by_incident,
-    baseline_threshold_cluster,
     st_dbscan_cluster,
     evaluate_pairwise_metrics,
 )
 
 POC_PATH = os.path.join("data", "tabular", "processed", "cityguard_poc_dataset.csv")
+V4_JSON_PATH = os.path.join("data", "tabular", "processed", "ip2_v4_dualgate_predictions_775.json")
 REPORT_DIR = os.path.join("reports", "clustering")
 os.makedirs(REPORT_DIR, exist_ok=True)
 
 
-def simulate_youssef_resnet50_filter(df, seed=42):
+def load_and_merge_v4_predictions(df, json_path):
     """
-    تطبيق أرقام مصفوفة الالتباس الفعلية لنموذج ResNet50 الخاص بيوسف (225 صورة لكل فئة)
-    لتصفية بلاغات السبام (Spam_Irrelevant) وتحديث الفئة المتوقعة قبل التجميع.
+    ربط مخرجات نموذج الرؤية الحاسوبية الفعلي (v4 Dual-Gate) مع بيانات البلاغات المكانية
+    بعد توحيد صيغة المعرّف (إزالة بادئة RPT- من report_id لمطابقة Complaint_ID).
     """
-    rng = np.random.default_rng(seed)
-    df_out = df.copy()
+    with open(json_path, "r", encoding="utf-8") as f:
+        preds = json.load(f)
 
-    # إذا كان يوسف قد أضاف عمود توقعات فعلي مستقبلاً نستخدمه مباشرة
-    if "pred_category" in df_out.columns:
-        return df_out[df_out["pred_category"] != "Spam_Irrelevant"].reset_index(drop=True)
+    pred_df = pd.DataFrame(preds)
 
-    # محاكاة دقيقة مطابقة لنتائج يوسف في التقرير (225 لكل فئة)
-    # نسب الاحتفاظ (غير المصنفة كـ Spam_Irrelevant) ونقل الفئات الملتبسة:
-    pred_cats = df_out["Category"].to_numpy(dtype=object).copy()
+    df = df.copy()
+    df["clean_id"] = df["Complaint_ID"].astype(str).str.strip()
+    pred_df["clean_id"] = pred_df["report_id"].astype(str).str.replace("RPT-", "", regex=False).str.strip()
 
-    # 1. Spam_Irrelevant: 204/225 (90.67%) تُكتشف وتُحذف، و 21 تتسرب (10 كـ Urban_Trash، 6 كـ Water_Leakage، 5 كـ Pothole)
-    spam_idx = df_out.index[df_out["Category"] == "Spam_Irrelevant"].to_numpy()
-    perm_spam = rng.permutation(spam_idx)
-    n_keep_spam = max(1, int(round(len(perm_spam) * (21.0 / 225.0))))
-    pred_cats[perm_spam[n_keep_spam:]] = "Spam_Irrelevant"
-    for idx in perm_spam[:n_keep_spam]:
-        pred_cats[idx] = rng.choice(["Urban_Trash", "Water_Leakage", "Pothole"], p=[10/21, 6/21, 5/21])
+    return pd.merge(df, pred_df, on="clean_id", how="inner")
 
-    # 2. Pothole: 221/225 صحيحة، 1 تُحذف كسبام
-    pothole_idx = df_out.index[df_out["Category"] == "Pothole"].to_numpy()
-    perm_pot = rng.permutation(pothole_idx)
-    pred_cats[perm_pot[:max(0, int(round(len(perm_pot) * (1.0 / 225.0))))]] = "Spam_Irrelevant"
 
-    # 3. Urban_Trash: 221/225 صحيحة، 2 تُحذف كسبام
-    trash_idx = df_out.index[df_out["Category"] == "Urban_Trash"].to_numpy()
-    perm_tr = rng.permutation(trash_idx)
-    pred_cats[perm_tr[:max(0, int(round(len(perm_tr) * (2.0 / 225.0))))]] = "Spam_Irrelevant"
-
-    # 4. Streetlight_Fault: 205/225 صحيحة، 6 تُحذف كسبام، 8 تُحوّل لـ Pothole
-    light_idx = df_out.index[df_out["Category"] == "Streetlight_Fault"].to_numpy()
-    perm_li = rng.permutation(light_idx)
-    n_li_spam = int(round(len(perm_li) * (6.0 / 225.0)))
-    n_li_pot = int(round(len(perm_li) * (8.0 / 225.0)))
-    pred_cats[perm_li[:n_li_spam]] = "Spam_Irrelevant"
-    pred_cats[perm_li[n_li_spam:n_li_spam + n_li_pot]] = "Pothole"
-
-    # 5. Water_Leakage: 202/225 صحيحة، 14 تُحذف كسبام، 5 تُحوّل لـ Pothole
-    water_idx = df_out.index[df_out["Category"] == "Water_Leakage"].to_numpy()
-    perm_wa = rng.permutation(water_idx)
-    n_wa_spam = int(round(len(perm_wa) * (14.0 / 225.0)))
-    n_wa_pot = int(round(len(perm_wa) * (5.0 / 225.0)))
-    pred_cats[perm_wa[:n_wa_spam]] = "Spam_Irrelevant"
-    pred_cats[perm_wa[n_wa_spam:n_wa_spam + n_wa_pot]] = "Pothole"
-
-    df_out["Predicted_Category"] = pred_cats
-    # تصفية السبام قبل التجميع
-    filtered_df = df_out[df_out["Predicted_Category"] != "Spam_Irrelevant"].copy()
-    filtered_df["Category"] = filtered_df["Predicted_Category"]
+def apply_v4_dualgate_filter(merged_df):
+    """
+    تطبيق قرارات بوابة v4 Dual-Gate:
+    - الإبقاء فقط على السجلات المقبولة تلقائياً (route_to_clustering == True)
+    - تحديث الفئة (Category) إلى الفئة المتحققة من النموذج (verified_category)
+    """
+    filtered_df = merged_df[merged_df["route_to_clustering"] == True].copy()
+    filtered_df["Ground_Truth_Category"] = filtered_df["Category"]
+    filtered_df["Category"] = filtered_df["verified_category"]
     return filtered_df.reset_index(drop=True)
 
 
-def main():
-    print("=" * 95)
-    print("CITYGUARD MULTIMODAL POC BENCHMARK: YOUSSEF RESNET50 FILTER + AHMAD ST-DBSCAN")
-    print("=" * 95)
+def build_clean_progression_table(df_eval):
+    """بناء جدول التطور التدريجي للنظام بدون أي صفوف مكررة"""
+    df_filtered = apply_v4_dualgate_filter(df_eval)
 
-    df = pd.read_csv(POC_PATH)
-    print(f"Loaded cityguard_poc_dataset.csv: {len(df)} rows | Categories: {df['Category'].value_counts().to_dict()}\n")
+    # 1. النظام التقليدي بدون تجميع (كل بلاغ = أمر عمل مستقل)
+    no_cluster_labels = list(range(len(df_eval)))
+    m_no_cluster = evaluate_pairwise_metrics(df_eval, no_cluster_labels)
 
-    # استخدام نفس التقسيم المنفصل لمنع أي تسرب
-    _, test_df = split_tuning_test_by_incident(df, tuning_ratio=0.30, seed=42)
-
-    # 1. بدون فلتر الرؤية (البيانات الخام كما تصل من المواطنين)
-    m_base_raw = evaluate_pairwise_metrics(test_df, baseline_threshold_cluster(test_df, 50.0, 24.0))
-    m_stdb_raw = evaluate_pairwise_metrics(test_df, st_dbscan_cluster(test_df, 50.0, 24.0, min_samples=2))
-
-    # 2. بعد تطبيق فلتر ResNet50 الخاص بيوسف
-    test_filtered_df = simulate_youssef_resnet50_filter(test_df, seed=42)
-    m_stdb_vision = evaluate_pairwise_metrics(
-        test_filtered_df, st_dbscan_cluster(test_filtered_df, 50.0, 24.0, min_samples=2)
+    # 2. التجميع المكاني فقط على البيانات الخام (Raw Input + ST-DBSCAN)
+    m_stdb_raw = evaluate_pairwise_metrics(
+        df_eval, st_dbscan_cluster(df_eval, 50.0, 24.0, min_samples=2)
     )
 
+    # 3. النظام المدمج النهائي (v4 Dual-Gate + ST-DBSCAN)
+    m_stdb_v4 = evaluate_pairwise_metrics(
+        df_filtered, st_dbscan_cluster(df_filtered, 50.0, 24.0, min_samples=2)
+    )
+
+    total_raw = len(df_eval)
     results = [
-        {"Pipeline Stage": "1. Raw Input + Baseline Rule (50m, 24h)", **m_base_raw},
-        {"Pipeline Stage": "2. Raw Input + ST-DBSCAN (50m, 24h, min=2)", **m_stdb_raw},
-        {"Pipeline Stage": "3. ResNet50 Filter + ST-DBSCAN (50m, 24h, min=2)", **m_stdb_vision},
+        {
+            "Pipeline Stage": "1. Unclustered Raw Reports (Current Municipal Baseline)",
+            "Input_Records": total_raw,
+            **m_no_cluster,
+            "Workload_Reduction(%)": 0.0,
+        },
+        {
+            "Pipeline Stage": "2. Raw Input + ST-DBSCAN Only (50m, 24h, min=2)",
+            "Input_Records": total_raw,
+            **m_stdb_raw,
+            "Workload_Reduction(%)": round((1.0 - m_stdb_raw["Work_Orders"] / total_raw) * 100.0, 2),
+        },
+        {
+            "Pipeline Stage": "3. v4 Dual-Gate + ST-DBSCAN (Final Multimodal System)",
+            "Input_Records": len(df_filtered),
+            **m_stdb_v4,
+            "Workload_Reduction(%)": round((1.0 - m_stdb_v4["Work_Orders"] / total_raw) * 100.0, 2),
+        },
     ]
+    return pd.DataFrame(results), df_filtered, m_stdb_v4
 
-    res_df = pd.DataFrame(results)
-    print(res_df.to_string(index=False))
 
-    reduction_pct = (1.0 - m_stdb_vision["Work_Orders"] / len(test_df)) * 100.0
-    print(f"\n[SUMMARY IMPACT ON TEST SET ({len(test_df)} raw complaints)]:")
-    print(f"  - Raw complaints received          : {len(test_df)}")
-    print(f"  - Filtered valid complaints kept   : {len(test_filtered_df)} (Spam removed by ResNet50)")
-    print(f"  - Final Work Orders generated      : {m_stdb_vision['Work_Orders']} (-{reduction_pct:.1f}% total workload reduction)")
-    print(f"  - Pairwise Recall / FSR_pair(%)    : {m_stdb_vision['FSR_pair(%)']}% (Target <= 15.0% -> {'PASS' if m_stdb_vision['FSR<=15%'] else 'FAIL'})")
+def main():
+    print("=" * 115)
+    print("CITYGUARD MULTIMODAL FINAL BENCHMARK: YOUSSEF v4 DUAL-GATE + AHMAD ST-DBSCAN")
+    print("=" * 115)
 
-    out_csv = os.path.join(REPORT_DIR, "multimodal_poc_benchmark.csv")
-    res_df.to_csv(out_csv, index=False)
-    print(f"\n[SAVED] {out_csv}")
-    print("=" * 95)
+    raw_df = pd.read_csv(POC_PATH)
+    merged_df = load_and_merge_v4_predictions(raw_df, V4_JSON_PATH)
+
+    print(f"Total Raw CSV Rows      : {len(raw_df)}")
+    print(f"Matched Shared Records  : {len(merged_df)}")
+
+    print("\n--- [1] v4 Dual-Gate Decision Breakdown (775 Shared Records) ---")
+    for action, count in merged_df["decision_action"].value_counts().items():
+        pct = (count / len(merged_df)) * 100.0
+        print(f"  * {action:<15}: {count:>3} ({pct:.2f}%)")
+
+    # بناء الجدول النظيف على كامل السجلات الـ 775 المشتركة
+    full_res_df, full_filt_df, m_full_v4 = build_clean_progression_table(merged_df)
+
+    print("\n--- [2] Clean End-to-End Progression Benchmark (775 Shared Records) ---")
+    print(full_res_df.to_string(index=False))
+
+    # حفظ تقييم مجموعة الاختبار المنفصلة (Test Set 70%) في ملف CSV احتياطي للتحقق العلمي
+    _, test_df = split_tuning_test_by_incident(merged_df, tuning_ratio=0.30, seed=42)
+    test_res_df, _, _ = build_clean_progression_table(test_df)
+
+    total_raw = len(merged_df)
+    total_kept = len(full_filt_df)
+    total_rejected = total_raw - total_kept
+    final_wo = m_full_v4["Work_Orders"]
+    reduction_pct = (1.0 - final_wo / total_raw) * 100.0
+
+    print("\n--- [3] Executive Summary for Presentation (Sunum) ---")
+    print(f"  - Raw Citizen Reports Received     : {total_raw}")
+    print(f"  - Blocked by v4 Dual-Gate          : {total_rejected} ({(total_rejected/total_raw)*100:.2f}% Spam / Needs Review)")
+    print(f"  - Routed to Spatial Clustering     : {total_kept} ({(total_kept/total_raw)*100:.2f}% Auto-Accepted)")
+    print(f"  - Final Municipal Work Orders      : {final_wo} (-{reduction_pct:.1f}% total field workload reduction)")
+    print(f"  - False Split Rate / FSR_pair(%)   : {m_full_v4['FSR_pair(%)']}% (Target <= 15.0% -> {'PASS' if m_full_v4['FSR<=15%'] else 'FAIL'})")
+
+    out_full_csv = os.path.join(REPORT_DIR, "multimodal_v4_dualgate_benchmark.csv")
+    out_test_csv = os.path.join(REPORT_DIR, "multimodal_v4_dualgate_testset_70.csv")
+    out_clustered_csv = os.path.join(REPORT_DIR, "v4_dualgate_accepted_556.csv")
+
+    full_res_df.to_csv(out_full_csv, index=False)
+    test_res_df.to_csv(out_test_csv, index=False)
+    full_filt_df.to_csv(out_clustered_csv, index=False)
+
+    print(f"\n[SAVED] Main Benchmark (775) : {out_full_csv}")
+    print(f"[SAVED] Test Set Backup (70%): {out_test_csv}")
+    print(f"[SAVED] Filtered Dataset     : {out_clustered_csv}")
+    print("=" * 115)
 
 
 if __name__ == "__main__":

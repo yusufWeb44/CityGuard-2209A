@@ -1,0 +1,4 @@
+Pipeline Stage,Input_Records,TP_pair,FP_pair,FN_pair,FMR_pair(%),FSR_pair(%),Work_Orders,FSR<=15%,Workload_Reduction(%)
+1. Unclustered Raw Reports (Current Municipal Baseline),775,0,0,193,0.0,100.0,775,False,0.0
+"2. Raw Input + ST-DBSCAN Only (50m, 24h, min=2)",775,177,25,16,12.38,8.29,655,True,15.48
+3. v4 Dual-Gate + ST-DBSCAN (Final Multimodal System),556,139,15,8,9.74,5.44,462,True,40.39
