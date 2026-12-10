@@ -200,7 +200,7 @@ def run_pipeline(input_json, output_dir, method="stdbscan", eps_space_m=50.0, ep
     print("-" * 115)
     rev_df = pd.DataFrame(review_records)
     if not rev_df.empty:
-        rev_cols = ["report_id", "verified_category", "cv_confidence", "latitude", "longitude", "timestamp", "gate_decision"]
+        rev_cols = [c for c in ["report_id", "verified_category", "cv_confidence", "latitude", "longitude", "timestamp", "gate_decision"] if c in rev_df.columns]
         print(rev_df[rev_cols].head(8).to_string(index=False))
 
     wo_json_path = os.path.join(output_dir, "generated_work_orders.json")
