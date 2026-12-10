@@ -1,4 +1,4 @@
-﻿
+
 # تجاهل مجلدات الصور الضخمة فقط
 data/raw/
 data/processed/
@@ -6,6 +6,17 @@ data/processed/
 # السماح بتتبع مجلد البيانات الجدولية
 !data/tabular/
 
+# Ignore raw/processed image files anywhere inside data/
+data/**/*.jpg
+data/**/*.jpeg
+data/**/*.png
+
+# Ignore large model weights and dataset archives (İP-2)
+models/*.pth
+*.zip
+
+# Keep vision evaluation figures tracked
+!reports/vision/*.png
 
 __pycache__/
 *.py[cod]
