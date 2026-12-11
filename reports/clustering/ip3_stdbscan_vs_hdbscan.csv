@@ -1,0 +1,4 @@
+Method,TP_pair,FP_pair,FN_pair,FMR_pair(%),FSR_pair(%),Work_Orders,FSR<=15%
+"1. ST-DBSCAN (50m, 24h, min_samples=2) [Optimal]",177,25,16,12.38,8.29,655,True
+"2. ST-DBSCAN (50m, 24h, min_samples=3) [Strict]",136,22,57,13.92,29.53,699,False
+"3. HDBSCAN   (50m, 24h, min_cluster=2)",146,11,47,7.01,24.35,663,False

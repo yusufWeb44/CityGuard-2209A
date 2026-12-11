@@ -1,0 +1,5 @@
+Simulated_Spam_Ratio(%),Total_Reports,Spam_Blocked,Clustering_Only_WO,Integrated_CityGuard_WO,Integrated_Reduction(%),Integrated_FMR(%),Integrated_FSR(%)
+10.0,687,63,568,489,28.82,10.06,21.24
+20.0,772,141,652,496,35.75,10.06,21.24
+35.0,951,305,831,511,46.27,10.06,21.24
+50.0,1236,559,1117,542,56.15,10.06,21.24
