@@ -24,3 +24,6 @@ __pycache__/
 venv/
 .ipynb_checkpoints/
 .DS_Store
+
+data/processed_v4_backup/
+*_v4_backup.csv
