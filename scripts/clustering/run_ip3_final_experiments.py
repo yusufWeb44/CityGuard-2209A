@@ -7,7 +7,6 @@ import matplotlib.pyplot as plt
 
 from st_dbscan_prototype import (
     split_tuning_test_by_incident,
-    baseline_threshold_cluster,
     st_dbscan_cluster,
     evaluate_pairwise_metrics,
 )
@@ -19,32 +18,39 @@ from compare_stdbscan_hdbscan import (
 warnings.filterwarnings("ignore")
 
 POC_PATH = os.path.join("data", "tabular", "processed", "cityguard_poc_dataset.csv")
-V4_JSON_1125_PATH = os.path.join("data", "tabular", "processed", "ip2_v4_dualgate_test_predictions_1125.json")
+V5_JSON_1125_PATH = os.path.join("data", "tabular", "processed", "ip2_v5_dualgate_test_predictions_1125.json")
 REPORT_DIR = os.path.join("reports", "clustering")
 FIG_DIR = os.path.join(REPORT_DIR, "figures")
 os.makedirs(FIG_DIR, exist_ok=True)
 
 
 def load_and_merge_1125(poc_path, json_path):
-    """دمج بيانات PoC (1,125 سجل) مع تنبؤات v4 Dual-Gate (1,125 سجل) عبر اسم ملف الصورة."""
+    """دمج بيانات PoC (1,125 سجل) مع تنبؤات v5 Dual-Gate (1,125 سجل) عبر اسم ملف الصورة."""
     df = pd.read_csv(poc_path)
     with open(json_path, "r", encoding="utf-8") as f:
         preds = json.load(f)
 
     pred_df = pd.DataFrame(preds)
     df["clean_filename"] = df["file_path"].astype(str).apply(lambda p: os.path.basename(p.replace("\\", "/")).strip())
-    pred_df["clean_filename"] = pred_df["filename"].astype(str).str.strip()
+
+    img_col = "image_file" if "image_file" in pred_df.columns else "filename"
+    pred_df["clean_filename"] = pred_df[img_col].astype(str).str.strip()
+
+    if "send_to_clustering" not in pred_df.columns and "routing_status" in pred_df.columns:
+        pred_df["send_to_clustering"] = pred_df["routing_status"].astype(str).str.strip() != "REJECTED_SPAM"
 
     pred_df = pred_df.rename(columns={
         "send_to_clustering": "route_to_clustering",
+        "final_class": "verified_category",
         "predicted_class": "verified_category",
+        "routing_status": "decision_action",
         "action": "decision_action",
     })
 
     return pd.merge(df, pred_df, on="clean_filename", how="inner")
 
 
-def evaluate_fair_end_to_end(df_full_eval, use_cv_filter=False, use_clustering=False, eps_s=50.0, eps_t=12.0, min_s=2):
+def evaluate_fair_end_to_end(df_full_eval, use_cv_filter=False, use_clustering=False, eps_s=50.0, eps_t=24.0, min_s=2):
     """تقييم عادل وموحد على كامل مجموعة التقييم دون استبعاد السجلات المرفوضة من حسابات التجميع."""
     n_total = len(df_full_eval)
     is_real_fault = df_full_eval["True_Incident_ID"] != "NOISE"
@@ -119,15 +125,14 @@ def evaluate_fair_end_to_end(df_full_eval, use_cv_filter=False, use_clustering=F
     }
 
 
-def run_clean_sensitivity_analyses(test_df, optimal_s=50.0, optimal_t=12.0):
+def run_clean_sensitivity_analyses(test_df, optimal_s=50.0, optimal_t=24.0):
     """تحليل حساسية نظيف بدون أسطر مكررة."""
-    # [A] حساسية نصف القطر المكاني (30m إلى 150m عند نافذة زمنية ثابتة 24h)
     spatial_rows = []
     for eps_s in [30.0, 50.0, 75.0, 100.0, 150.0]:
-        m = evaluate_fair_end_to_end(test_df, use_cv_filter=True, use_clustering=True, eps_s=eps_s, eps_t=24.0)
+        m = evaluate_fair_end_to_end(test_df, use_cv_filter=True, use_clustering=True, eps_s=eps_s, eps_t=optimal_t)
         spatial_rows.append({
             "eps_space(m)": eps_s,
-            "eps_time(h)": 24.0,
+            "eps_time(h)": optimal_t,
             "FMR_pair(%)": m["FMR_pair(%)"],
             "FSR_pair(%)": m["FSR_pair(%)"],
             "Work_Orders": m["Work_Orders"],
@@ -135,7 +140,6 @@ def run_clean_sensitivity_analyses(test_df, optimal_s=50.0, optimal_t=12.0):
         })
     spatial_sens_df = pd.DataFrame(spatial_rows)
 
-    # [B] حساسية نسب السبام الواردة (10% إلى 50%)
     real_pool = test_df[test_df["True_Incident_ID"] != "NOISE"]
     spam_pool = test_df[test_df["True_Incident_ID"] == "NOISE"]
     rng = np.random.default_rng(42)
@@ -180,7 +184,7 @@ def generate_publication_figures(ablation_df, algo_df, spatial_sens_df, spam_sen
 
     # --- Figure 1: 4-Scenario Controlled Ablation Study ---
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 5.2))
-    labels = ["1. Unfiltered\nBaseline", "2. CV Filter\nOnly", "3. Clustering\nOnly", "4. Integrated\nCityGuard"]
+    labels = ["1. Unfiltered\nBaseline", "2. CV Filter\nOnly (v5)", "3. Clustering\nOnly", "4. Integrated\nCityGuard (v5)"]
     wo_vals = ablation_df["Work_Orders"].tolist()
     colors = ["#7f8c8d", "#3498db", "#e67e22", "#27ae60"]
 
@@ -248,7 +252,7 @@ def generate_publication_figures(ablation_df, algo_df, spatial_sens_df, spam_sen
     ax1.legend(fontsize=8.5)
 
     ax2.plot(spam_sens_df["Simulated_Spam_Ratio(%)"], spam_sens_df["Clustering_Only_WO"], marker="o", linewidth=2, color="#e67e22", label="Clustering Only (Work Orders)")
-    ax2.plot(spam_sens_df["Simulated_Spam_Ratio(%)"], spam_sens_df["Integrated_CityGuard_WO"], marker="s", linewidth=2, color="#27ae60", label="Integrated CityGuard (Work Orders)")
+    ax2.plot(spam_sens_df["Simulated_Spam_Ratio(%)"], spam_sens_df["Integrated_CityGuard_WO"], marker="s", linewidth=2, color="#27ae60", label="Integrated CityGuard v5 (Work Orders)")
     ax2.set_title("Workload Robustness Under Varying Spam Ratios (10% – 50%)", fontsize=11, fontweight="bold")
     ax2.set_xlabel("Incoming Spam Ratio (%)", fontsize=10)
     ax2.set_ylabel("Generated Municipal Work Orders", fontsize=10)
@@ -264,15 +268,15 @@ def generate_publication_figures(ablation_df, algo_df, spatial_sens_df, spam_sen
 
 def main():
     print("=" * 105)
-    print("CITYGUARD İP-3 & İP-4 FINAL BENCHMARK & ABLATION SUITE (CLEAN NON-REDUNDANT OUTPUT)")
+    print("CITYGUARD İP-3 & İP-4 FINAL BENCHMARK & ABLATION SUITE (CLEAN v5 INTEGRATION)")
     print("=" * 105)
 
     # 1. التحقق الرياضي على Toy Example
     verify_toy_examples()
 
     # 2. تحميل ودمج الـ 1,125 سجل وفصل Tuning (30%) عن Test (70%) بدون أي تسرب
-    merged_df = load_and_merge_1125(POC_PATH, V4_JSON_1125_PATH)
-    assert len(merged_df) == 1125
+    merged_df = load_and_merge_1125(POC_PATH, V5_JSON_1125_PATH)
+    assert len(merged_df) == 1125, f"Expected 1125 merged rows, got {len(merged_df)}"
     tuning_df, test_df = split_tuning_test_by_incident(merged_df, tuning_ratio=0.30, seed=42)
 
     opt_s, opt_t = 50.0, 24.0
@@ -295,9 +299,9 @@ def main():
     print("=" * 105)
     scenarios = [
         ("1. Unfiltered & Unclustered (Baseline)", False, False),
-        ("2. Visual Filter Only (v4 Dual-Gate)", True, False),
+        ("2. Visual Filter Only (v5 Dual-Gate)", True, False),
         ("3. Clustering Only (ST-DBSCAN 50m, 24h)", False, True),
-        ("4. Integrated CityGuard (v4 + ST-DBSCAN)", True, True),
+        ("4. Integrated CityGuard (v5 + ST-DBSCAN)", True, True),
     ]
     ablation_rows = []
     for name, f_cv, f_cl in scenarios:
@@ -335,14 +339,13 @@ def main():
     spatial_sens_df.to_csv(os.path.join(REPORT_DIR, "ip3_sensitivity_spatiotemporal.csv"), index=False)
     spam_sens_df.to_csv(os.path.join(REPORT_DIR, "ip3_sensitivity_spam_ratios.csv"), index=False)
 
-    # إعادة تسمية عمود Reduction ليتوافق مع دالة الرسم
     ablation_plot_df = ablation_df.rename(columns={"Reduction(%)": "Workload_Reduction(%)"})
     saved_figs = generate_publication_figures(ablation_plot_df, algo_df, spatial_sens_df, spam_sens_df)
 
     # 6. شاشة الملخص النهائي
     int_test = ablation_df.iloc[3]
     print("\n" + "=" * 105)
-    print("CITYGUARD İP-3 & İP-4 FINAL VERIFICATION & REPRODUCIBILITY SUMMARY")
+    print("CITYGUARD İP-3 & İP-4 FINAL VERIFICATION & REPRODUCIBILITY SUMMARY (v5 INTEGRATED)")
     print("=" * 105)
     print(f"Multimodal Dataset Merged      : 1,125 records (900 Real Incidents + 225 Synthetic Spam)")
     print(f"Incident-Group Split Leakage   : 0 overlapping True_Incident_IDs (30% Tuning | 70% Test)")
