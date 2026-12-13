@@ -1,5 +1,5 @@
-Simulated_Spam_Ratio(%),Total_Reports,Spam_Blocked,Clustering_Only_WO,Integrated_CityGuard_WO,Integrated_Reduction(%),Integrated_FMR(%),Integrated_FSR(%)
-10.0,687,65,568,477,30.57,10.53,20.73
-20.0,772,145,652,482,37.56,10.53,20.73
-35.0,951,307,831,499,47.53,10.53,20.73
-50.0,1236,580,1117,511,58.66,10.53,20.73
+Simulated_Spam_Ratio(%),Total_Reports,Spam_Blocked,Clustering_Only_WO,Integrated_CityGuard_WO,Integrated_Reduction(%),Integrated_FMR(%),System_FSR(%),Clustered_FSR(%)
+10.0,687,65,568,477,30.57,10.53,20.73,5.56
+20.0,772,145,652,482,37.56,10.53,20.73,5.56
+35.0,951,307,831,499,47.53,10.53,20.73,5.56
+50.0,1236,580,1117,511,58.66,10.53,20.73,5.56

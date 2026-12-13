@@ -1,5 +1,5 @@
-Scenario,Valid_Loss(%),Spam_Acc(%),TP_pair,FP_pair,FN_pair,FMR_pair(%),FSR_pair(%),Work_Orders,Reduction(%)
-1. Unfiltered & Unclustered (Baseline),0.0,100.0,0,0,193,0.0,100.0,775,0.0
-2. Visual Filter Only (v5 Dual-Gate),6.8,5.73,0,0,193,0.0,100.0,585,24.52
-"3. Clustering Only (ST-DBSCAN 50m, 24h)",0.0,100.0,177,25,16,12.38,8.29,655,15.48
-4. Integrated CityGuard (v5 + ST-DBSCAN),6.8,5.73,153,18,40,10.53,20.73,482,37.81
+Scenario,Valid_Loss(%),Spam_Leak(%),TP_pair,FP_pair,FN_pair,FMR_pair(%),System_FSR(%),Clustered_FSR(%),Work_Orders,Reduction(%)
+1. Unfiltered & Unclustered (Baseline),0.0,100.0,0,0,193,0.0,100.0,100.0,775,0.0
+2. Visual Filter Only (v5 Dual-Gate),6.8,5.73,0,0,193,0.0,100.0,100.0,585,24.52
+"3. Clustering Only (ST-DBSCAN 50m, 24h)",0.0,100.0,177,25,16,12.38,8.29,8.29,655,15.48
+4. Integrated CityGuard (v5 + ST-DBSCAN),6.8,5.73,153,18,40,10.53,20.73,5.56,482,37.81

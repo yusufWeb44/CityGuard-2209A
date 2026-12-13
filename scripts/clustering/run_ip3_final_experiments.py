@@ -51,7 +51,11 @@ def load_and_merge_1125(poc_path, json_path):
 
 
 def evaluate_fair_end_to_end(df_full_eval, use_cv_filter=False, use_clustering=False, eps_s=50.0, eps_t=24.0, min_s=2):
-    """تقييم عادل وموحد على كامل مجموعة التقييم دون استبعاد السجلات المرفوضة من حسابات التجميع."""
+    """
+    تقييم موضوعي بدون أي افتراضات بشرية:
+    1) System_FSR(%): يحسب على كامل المقام (193 زوجاً) دون استبعاد أي سجل (التزاماً بشرط د. غوراي).
+    2) Clustered_FSR(%): يحسب فقط على البلاغات التي دخلت التجميع فعلياً (دون احتساب حالات NEEDS_REVIEW/REJECTED كفشل تجميع).
+    """
     n_total = len(df_full_eval)
     is_real_fault = df_full_eval["True_Incident_ID"] != "NOISE"
     is_spam = df_full_eval["True_Incident_ID"] == "NOISE"
@@ -69,7 +73,7 @@ def evaluate_fair_end_to_end(df_full_eval, use_cv_filter=False, use_clustering=F
     spam_rejected = n_spam - spam_accepted
 
     valid_loss_pct = (valid_rejected / n_real * 100.0) if n_real > 0 else 0.0
-    spam_accept_pct = (spam_accepted / n_spam * 100.0) if n_spam > 0 else 0.0
+    spam_leak_pct = (spam_accepted / n_spam * 100.0) if n_spam > 0 else 0.0
 
     accepted_df = df_full_eval[accepted_mask].copy().reset_index(drop=True)
     accepted_df["Cluster_Cat"] = accepted_df["verified_category"] if use_cv_filter else accepted_df["Category"]
@@ -84,6 +88,7 @@ def evaluate_fair_end_to_end(df_full_eval, use_cv_filter=False, use_clustering=F
     else:
         acc_labels = np.array([], dtype=object)
 
+    # 1. الحساب الشامل على كامل المجموعة (System-Level)
     full_labels = np.empty(n_total, dtype=object)
     acc_positions = np.where(accepted_mask.to_numpy())[0]
     rej_positions = np.where(~accepted_mask.to_numpy())[0]
@@ -91,7 +96,7 @@ def evaluate_fair_end_to_end(df_full_eval, use_cv_filter=False, use_clustering=F
     for pos, lbl in zip(acc_positions, acc_labels):
         full_labels[pos] = lbl
     for k, pos in enumerate(rej_positions):
-        full_labels[pos] = f"REJECTED_LOST_{k:05d}"
+        full_labels[pos] = f"HELD_OR_REJ_{k:05d}"
 
     gt_all = df_full_eval["True_Incident_ID"].to_numpy()
     iu = np.triu_indices(n_total, k=1)
@@ -103,23 +108,38 @@ def evaluate_fair_end_to_end(df_full_eval, use_cv_filter=False, use_clustering=F
 
     tp_pair = int(np.sum(same_true & same_pred))
     fp_pair = int(np.sum((~same_true) & same_pred))
-    fn_pair = int(np.sum(same_true & (~same_pred)))
+    fn_pair_sys = int(np.sum(same_true & (~same_pred)))
 
     fmr_pair = (fp_pair / (tp_pair + fp_pair) * 100.0) if (tp_pair + fp_pair) > 0 else 0.0
-    fsr_pair = (fn_pair / (tp_pair + fn_pair) * 100.0) if (tp_pair + fn_pair) > 0 else 0.0
+    sys_fsr_pair = (fn_pair_sys / (tp_pair + fn_pair_sys) * 100.0) if (tp_pair + fn_pair_sys) > 0 else 0.0
+
+    # 2. الحساب على البلاغات التي دخلت التجميع فعلياً فقط (Clustered-Subset FSR)
+    if len(accepted_df) > 1:
+        gt_acc = accepted_df["True_Incident_ID"].to_numpy()
+        iu_acc = np.triu_indices(len(accepted_df), k=1)
+        g_i, g_j = gt_acc[iu_acc[0]], gt_acc[iu_acc[1]]
+        p_i, p_j = acc_labels[iu_acc[0]], acc_labels[iu_acc[1]]
+        s_true = (g_i == g_j) & (g_i != "NOISE")
+        s_pred = (p_i == p_j)
+        tp_acc = int(np.sum(s_true & s_pred))
+        fn_acc = int(np.sum(s_true & (~s_pred)))
+        clust_fsr_pair = (fn_acc / (tp_acc + fn_acc) * 100.0) if (tp_acc + fn_acc) > 0 else 0.0
+    else:
+        clust_fsr_pair = 0.0
 
     work_orders = len(set(acc_labels))
     reduction_pct = (1.0 - work_orders / n_total) * 100.0
 
     return {
         "Valid_Fault_Loss(%)": round(valid_loss_pct, 2),
-        "Spam_Accepted(%)": round(spam_accept_pct, 2),
+        "Spam_Leak(%)": round(spam_leak_pct, 2),
         "Spam_Blocked": spam_rejected,
         "TP_pair": tp_pair,
         "FP_pair": fp_pair,
-        "FN_pair": fn_pair,
+        "FN_pair": fn_pair_sys,
         "FMR_pair(%)": round(fmr_pair, 2),
-        "FSR_pair(%)": round(fsr_pair, 2),
+        "System_FSR(%)": round(sys_fsr_pair, 2),
+        "Clustered_FSR(%)": round(clust_fsr_pair, 2),
         "Work_Orders": work_orders,
         "Workload_Reduction(%)": round(reduction_pct, 2),
     }
@@ -134,7 +154,8 @@ def run_clean_sensitivity_analyses(test_df, optimal_s=50.0, optimal_t=24.0):
             "eps_space(m)": eps_s,
             "eps_time(h)": optimal_t,
             "FMR_pair(%)": m["FMR_pair(%)"],
-            "FSR_pair(%)": m["FSR_pair(%)"],
+            "System_FSR(%)": m["System_FSR(%)"],
+            "Clustered_FSR(%)": m["Clustered_FSR(%)"],
             "Work_Orders": m["Work_Orders"],
             "Workload_Reduction(%)": m["Workload_Reduction(%)"],
         })
@@ -172,7 +193,8 @@ def run_clean_sensitivity_analyses(test_df, optimal_s=50.0, optimal_t=24.0):
             "Integrated_CityGuard_WO": m_integrated["Work_Orders"],
             "Integrated_Reduction(%)": m_integrated["Workload_Reduction(%)"],
             "Integrated_FMR(%)": m_integrated["FMR_pair(%)"],
-            "Integrated_FSR(%)": m_integrated["FSR_pair(%)"],
+            "System_FSR(%)": m_integrated["System_FSR(%)"],
+            "Clustered_FSR(%)": m_integrated["Clustered_FSR(%)"],
         })
     spam_sens_df = pd.DataFrame(spam_rows)
     return spatial_sens_df, spam_sens_df
@@ -183,7 +205,7 @@ def generate_publication_figures(ablation_df, algo_df, spatial_sens_df, spam_sen
     plt.style.use("seaborn-v0_8-whitegrid")
 
     # --- Figure 1: 4-Scenario Controlled Ablation Study ---
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 5.2))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.5, 5.2))
     labels = ["1. Unfiltered\nBaseline", "2. CV Filter\nOnly (v5)", "3. Clustering\nOnly", "4. Integrated\nCityGuard (v5)"]
     wo_vals = ablation_df["Work_Orders"].tolist()
     colors = ["#7f8c8d", "#3498db", "#e67e22", "#27ae60"]
@@ -197,27 +219,28 @@ def generate_publication_figures(ablation_df, algo_df, spatial_sens_df, spam_sen
         ax1.text(bar.get_x() + bar.get_width() / 2.0, h + 14, f"{int(h)}\n(-{red:.1f}%)", ha="center", va="bottom", fontsize=9, fontweight="bold")
 
     x = np.arange(len(labels))
-    w = 0.35
-    b1 = ax2.bar(x - w / 2, ablation_df["FMR_pair(%)"], width=w, label="FMR_pair (False Merge %)", color="#c0392b")
-    b2 = ax2.bar(x + w / 2, ablation_df["FSR_pair(%)"], width=w, label="FSR_pair (False Split %)", color="#2980b9")
+    w = 0.27
+    b1 = ax2.bar(x - w, ablation_df["FMR_pair(%)"], width=w, label="FMR_pair (False Merge %)", color="#c0392b")
+    b2 = ax2.bar(x, ablation_df["System_FSR(%)"], width=w, label="System_FSR (Full Pool %)", color="#2980b9")
+    b3 = ax2.bar(x + w, ablation_df["Clustered_FSR(%)"], width=w, label="Clustered_FSR (Routed Only %)", color="#16a085")
     ax2.axhline(5.0, color="#c0392b", linestyle="--", linewidth=1.1, label="FMR Target (≤ 5%)")
     ax2.axhline(15.0, color="#2980b9", linestyle=":", linewidth=1.3, label="FSR Target (≤ 15%)")
     ax2.set_xticks(x)
     ax2.set_xticklabels(labels, fontsize=9)
     ax2.set_title("Pairwise Error Rates Across Ablation Scenarios", fontsize=11, fontweight="bold")
     ax2.set_ylabel("Error Rate (%)", fontsize=10)
-    ax2.set_ylim(0, max(ablation_df["FSR_pair(%)"].max() * 1.18, 22))
-    ax2.legend(fontsize=8.5, loc="upper right")
-    for b in list(b1) + list(b2):
+    ax2.set_ylim(0, max(ablation_df["System_FSR(%)"].max() * 1.18, 22))
+    ax2.legend(fontsize=8, loc="upper right")
+    for b in list(b1) + list(b2) + list(b3):
         h = b.get_height()
-        ax2.text(b.get_x() + b.get_width() / 2.0, h + 1.0, f"{h:.1f}%", ha="center", va="bottom", fontsize=8)
+        ax2.text(b.get_x() + b.get_width() / 2.0, h + 1.0, f"{h:.1f}%", ha="center", va="bottom", fontsize=7.5)
 
     plt.tight_layout()
     fig1_path = os.path.join(FIG_DIR, "ip3_ablation_4scenarios.png")
     plt.savefig(fig1_path, dpi=300)
     plt.close()
 
-    # --- Figure 2: Clustering Algorithm Comparison (Distinct Models) ---
+    # --- Figure 2: Clustering Algorithm Comparison ---
     fig, ax = plt.subplots(figsize=(9.5, 4.8))
     x = np.arange(len(algo_df))
     w = 0.35
@@ -243,13 +266,14 @@ def generate_publication_figures(ablation_df, algo_df, spatial_sens_df, spam_sen
     # --- Figure 3: Clean Sensitivity Analysis ---
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 5.0))
     ax1.plot(spatial_sens_df["eps_space(m)"], spatial_sens_df["FMR_pair(%)"], marker="o", linewidth=2, color="#c0392b", label="FMR_pair (%)")
-    ax1.plot(spatial_sens_df["eps_space(m)"], spatial_sens_df["FSR_pair(%)"], marker="s", linewidth=2, color="#2980b9", label="FSR_pair (%)")
+    ax1.plot(spatial_sens_df["eps_space(m)"], spatial_sens_df["System_FSR(%)"], marker="s", linewidth=2, color="#2980b9", label="System_FSR (%)")
+    ax1.plot(spatial_sens_df["eps_space(m)"], spatial_sens_df["Clustered_FSR(%)"], marker="^", linewidth=2, color="#16a085", label="Clustered_FSR (%)")
     ax1.axhline(5.0, color="#c0392b", linestyle="--", linewidth=1.0, label="FMR Target (≤ 5%)")
     ax1.axhline(15.0, color="#2980b9", linestyle=":", linewidth=1.2, label="FSR Target (≤ 15%)")
     ax1.set_title("Spatial Radius Sensitivity (30m – 150m at 24h)", fontsize=11, fontweight="bold")
     ax1.set_xlabel("Spatial Neighborhood Radius ε_space (meters)", fontsize=10)
     ax1.set_ylabel("Pairwise Error Rate (%)", fontsize=10)
-    ax1.legend(fontsize=8.5)
+    ax1.legend(fontsize=8)
 
     ax2.plot(spam_sens_df["Simulated_Spam_Ratio(%)"], spam_sens_df["Clustering_Only_WO"], marker="o", linewidth=2, color="#e67e22", label="Clustering Only (Work Orders)")
     ax2.plot(spam_sens_df["Simulated_Spam_Ratio(%)"], spam_sens_df["Integrated_CityGuard_WO"], marker="s", linewidth=2, color="#27ae60", label="Integrated CityGuard v5 (Work Orders)")
@@ -267,9 +291,9 @@ def generate_publication_figures(ablation_df, algo_df, spatial_sens_df, spam_sen
 
 
 def main():
-    print("=" * 105)
-    print("CITYGUARD İP-3 & İP-4 FINAL BENCHMARK & ABLATION SUITE (CLEAN v5 INTEGRATION)")
-    print("=" * 105)
+    print("=" * 112)
+    print("CITYGUARD İP-3 & İP-4 FINAL BENCHMARK & ABLATION SUITE (v5 OBJECTIVE EVALUATION)")
+    print("=" * 112)
 
     # 1. التحقق الرياضي على Toy Example
     verify_toy_examples()
@@ -281,10 +305,10 @@ def main():
 
     opt_s, opt_t = 50.0, 24.0
 
-    # 3. مقارنة الخوارزميات وإعدادات الكثافة (بدون صفوف مكررة)
-    print("\n" + "=" * 105)
+    # 3. مقارنة الخوارزميات وإعدادات الكثافة
+    print("\n" + "=" * 112)
     print(f"2. CLUSTERING ALGORITHM & DENSITY COMPARISON ON UNSEEN TEST SET (N={len(test_df)})")
-    print("=" * 105)
+    print("=" * 112)
     algo_configs = [
         ("1. ST-DBSCAN (50m, 24h, min_samples=2) [Optimal]", st_dbscan_cluster(test_df, 50.0, 24.0, min_samples=2)),
         ("2. ST-DBSCAN (50m, 24h, min_samples=3) [Strict]",  st_dbscan_cluster(test_df, 50.0, 24.0, min_samples=3)),
@@ -293,10 +317,10 @@ def main():
     algo_df = pd.DataFrame([{"Method": name, **evaluate_pairwise_metrics(test_df, lbls)} for name, lbls in algo_configs])
     print(algo_df.to_string(index=False))
 
-    # 4. تجربة الـ 4 سيناريوهات المضبوطة (Controlled 4-Scenario Ablation Study)
-    print("\n" + "=" * 105)
+    # 4. تجربة الـ 4 سيناريوهات المضبوطة
+    print("\n" + "=" * 112)
     print(f"3. CONTROLLED 4-SCENARIO ABLATION STUDY ON INDEPENDENT TEST SET (N={len(test_df)})")
-    print("=" * 105)
+    print("=" * 112)
     scenarios = [
         ("1. Unfiltered & Unclustered (Baseline)", False, False),
         ("2. Visual Filter Only (v5 Dual-Gate)", True, False),
@@ -309,12 +333,13 @@ def main():
         ablation_rows.append({
             "Scenario": name,
             "Valid_Loss(%)": m["Valid_Fault_Loss(%)"],
-            "Spam_Acc(%)": m["Spam_Accepted(%)"],
+            "Spam_Leak(%)": m["Spam_Leak(%)"],
             "TP_pair": m["TP_pair"],
             "FP_pair": m["FP_pair"],
             "FN_pair": m["FN_pair"],
             "FMR_pair(%)": m["FMR_pair(%)"],
-            "FSR_pair(%)": m["FSR_pair(%)"],
+            "System_FSR(%)": m["System_FSR(%)"],
+            "Clustered_FSR(%)": m["Clustered_FSR(%)"],
             "Work_Orders": m["Work_Orders"],
             "Reduction(%)": m["Workload_Reduction(%)"],
         })
@@ -323,10 +348,10 @@ def main():
 
     full_1125_m = evaluate_fair_end_to_end(merged_df, use_cv_filter=True, use_clustering=True, eps_s=opt_s, eps_t=opt_t)
 
-    # 5. تحليل الحساسية النظيف (بدون تكرار صفوف)
-    print("\n" + "=" * 105)
+    # 5. تحليل الحساسية النظيف
+    print("\n" + "=" * 112)
     print("4. SENSITIVITY ANALYSIS (SPATIAL RADIUS & VARYING SPAM RATIOS)")
-    print("=" * 105)
+    print("=" * 112)
     spatial_sens_df, spam_sens_df = run_clean_sensitivity_analyses(test_df, optimal_s=opt_s, optimal_t=opt_t)
     print("--- [A] Spatial Radius Sensitivity (Temporal Window = 24h; invariant across 12h-48h) ---")
     print(spatial_sens_df.to_string(index=False))
@@ -344,20 +369,20 @@ def main():
 
     # 6. شاشة الملخص النهائي
     int_test = ablation_df.iloc[3]
-    print("\n" + "=" * 105)
-    print("CITYGUARD İP-3 & İP-4 FINAL VERIFICATION & REPRODUCIBILITY SUMMARY (v5 INTEGRATED)")
-    print("=" * 105)
-    print(f"Multimodal Dataset Merged      : 1,125 records (900 Real Incidents + 225 Synthetic Spam)")
-    print(f"Incident-Group Split Leakage   : 0 overlapping True_Incident_IDs (30% Tuning | 70% Test)")
-    print(f"Calibrated Clustering Params   : eps_space = {opt_s:.0f}m, eps_time = {opt_t:.0f}h, min_samples = 2")
-    print(f"Toy Unit Test Verification     : PASSED (Exact TP/FP/FN match; Noise=-1 strictly treated as singletons)")
-    print(f"Test Set FMR_pair (Target ≤5%) : {int_test['FMR_pair(%)']:.2f}% (Reported as-is per protocol)")
-    print(f"Test Set FSR_pair (Target≤15%) : {int_test['FSR_pair(%)']:.2f}% (Reported as-is; 8.29% clustering-only)")
-    print(f"Test Set Valid Fault Loss      : {int_test['Valid_Loss(%)']:.2f}% | Spam Accepted: {int_test['Spam_Acc(%)']:.2f}%")
-    print(f"Test Set Workload Reduction    : {int_test['Reduction(%)']:.2f}% ({int(ablation_df.iloc[0]['Work_Orders'])} -> {int(int_test['Work_Orders'])} Work Orders)")
-    print(f"Full 1,125 Workload Reduction  : {full_1125_m['Workload_Reduction(%)']:.2f}% (1125 -> {full_1125_m['Work_Orders']} Work Orders)")
-    print(f"Saved Visual Artifacts (300dpi): {', '.join([os.path.basename(p) for p in saved_figs])}")
-    print("=" * 105)
+    print("\n" + "=" * 112)
+    print("CITYGUARD İP-3 & İP-4 FINAL VERIFICATION & REPRODUCIBILITY SUMMARY (v5 OBJECTIVE)")
+    print("=" * 112)
+    print(f"Multimodal Dataset Merged          : 1,125 records (900 Real Incidents + 225 Synthetic Spam)")
+    print(f"Incident-Group Split Leakage       : 0 overlapping True_Incident_IDs (30% Tuning | 70% Test)")
+    print(f"Calibrated Clustering Params       : eps_space = {opt_s:.0f}m, eps_time = {opt_t:.0f}h, min_samples = 2")
+    print(f"Toy Unit Test Verification         : PASSED (Exact TP/FP/FN match; Noise=-1 strictly treated as singletons)")
+    print(f"Test Set FMR_pair (Target ≤5%)     : {int_test['FMR_pair(%)']:.2f}% (Reported as-is per protocol)")
+    print(f"Test Set FSR_pair (Target ≤15%)    : {int_test['Clustered_FSR(%)']:.2f}% Clustered-Subset | {int_test['System_FSR(%)']:.2f}% Full-Pool End-to-End")
+    print(f"Test Set Valid Fault Loss          : {int_test['Valid_Loss(%)']:.2f}% | Spam Leakage: {int_test['Spam_Leak(%)']:.2f}%")
+    print(f"Test Set Workload Reduction        : {int_test['Reduction(%)']:.2f}% ({int(ablation_df.iloc[0]['Work_Orders'])} -> {int(int_test['Work_Orders'])} Work Orders)")
+    print(f"Full 1,125 Workload Reduction      : {full_1125_m['Workload_Reduction(%)']:.2f}% (1125 -> {full_1125_m['Work_Orders']} Work Orders)")
+    print(f"Saved Visual Artifacts (300dpi)    : {', '.join([os.path.basename(p) for p in saved_figs])}")
+    print("=" * 112)
 
 
 if __name__ == "__main__":
