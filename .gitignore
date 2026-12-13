@@ -27,3 +27,10 @@ venv/
 
 data/processed_v4_backup/
 *_v4_backup.csv
+
+*.pth
+*.pt
+*.zip
+*.tar.gz
+__pycache__/
+.ipynb_checkpoints/
