@@ -199,92 +199,145 @@ def run_clean_sensitivity_analyses(test_df, optimal_s=50.0, optimal_t=24.0):
     spam_sens_df = pd.DataFrame(spam_rows)
     return spatial_sens_df, spam_sens_df
 
-
 def generate_publication_figures(ablation_df, algo_df, spatial_sens_df, spam_sens_df):
-    """توليد 3 رسومات بيانية عالية الدقة (300 DPI) جاهزة للتقرير والعرض التقديمي."""
+    """توليد 3 رسومات بيانية عالية الدقة (300 DPI) بتصميم نظيف وواضح للعرض التقديمي والتقرير."""
     plt.style.use("seaborn-v0_8-whitegrid")
+    plt.rcParams.update({
+        "font.size": 10.5,
+        "axes.titlesize": 12,
+        "axes.titleweight": "bold",
+        "axes.labelsize": 10.5,
+    })
 
     # --- Figure 1: 4-Scenario Controlled Ablation Study ---
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.5, 5.2))
-    labels = ["1. Unfiltered\nBaseline", "2. CV Filter\nOnly (v5)", "3. Clustering\nOnly", "4. Integrated\nCityGuard (v5)"]
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.5, 5.6))
+    labels = [
+        "1. Unfiltered\nBaseline",
+        "2. Visual Filter\nOnly (v5)",
+        "3. Clustering\nOnly",
+        "4. Integrated\nCityGuard (v5)",
+    ]
     wo_vals = ablation_df["Work_Orders"].tolist()
     colors = ["#7f8c8d", "#3498db", "#e67e22", "#27ae60"]
 
-    bars = ax1.bar(labels, wo_vals, color=colors, width=0.55, edgecolor="black", linewidth=0.8)
-    ax1.set_title("Municipal Work Orders Generated (Lower is Better)", fontsize=11, fontweight="bold")
-    ax1.set_ylabel("Number of Field Work Orders", fontsize=10)
-    ax1.set_ylim(0, max(wo_vals) * 1.20)
+    bars = ax1.bar(labels, wo_vals, color=colors, width=0.52, edgecolor="#2c3e50", linewidth=0.9)
+    ax1.set_title("Municipal Work Orders Generated (Lower is Better)", pad=12)
+    ax1.set_ylabel("Number of Field Work Orders")
+    ax1.set_ylim(0, max(wo_vals) * 1.24)
     for bar, red in zip(bars, ablation_df["Workload_Reduction(%)"]):
         h = bar.get_height()
-        ax1.text(bar.get_x() + bar.get_width() / 2.0, h + 14, f"{int(h)}\n(-{red:.1f}%)", ha="center", va="bottom", fontsize=9, fontweight="bold")
+        ax1.text(
+            bar.get_x() + bar.get_width() / 2.0,
+            h + 15,
+            f"{int(h)}\n(-{red:.1f}%)",
+            ha="center",
+            va="bottom",
+            fontsize=9.5,
+            fontweight="bold",
+            color="#1a252f",
+        )
 
     x = np.arange(len(labels))
-    w = 0.27
+    w = 0.26
     b1 = ax2.bar(x - w, ablation_df["FMR_pair(%)"], width=w, label="FMR_pair (False Merge %)", color="#c0392b")
-    b2 = ax2.bar(x, ablation_df["System_FSR(%)"], width=w, label="System_FSR (Full Pool %)", color="#2980b9")
-    b3 = ax2.bar(x + w, ablation_df["Clustered_FSR(%)"], width=w, label="Clustered_FSR (Routed Only %)", color="#16a085")
-    ax2.axhline(5.0, color="#c0392b", linestyle="--", linewidth=1.1, label="FMR Target (≤ 5%)")
-    ax2.axhline(15.0, color="#2980b9", linestyle=":", linewidth=1.3, label="FSR Target (≤ 15%)")
+    b2 = ax2.bar(x, ablation_df["System_FSR(%)"], width=w, label="System_FSR (End-to-End %)", color="#2980b9")
+    b3 = ax2.bar(x + w, ablation_df["Clustered_FSR(%)"], width=w, label="Clustered_FSR (Auto-Routed %)", color="#16a085")
+
+    ax2.axhline(5.0, color="#c0392b", linestyle="--", linewidth=1.2, label="FMR Target (≤ 5%)")
+    ax2.axhline(15.0, color="#16a085", linestyle=":", linewidth=1.4, label="FSR Target (≤ 15%)")
     ax2.set_xticks(x)
-    ax2.set_xticklabels(labels, fontsize=9)
-    ax2.set_title("Pairwise Error Rates Across Ablation Scenarios", fontsize=11, fontweight="bold")
-    ax2.set_ylabel("Error Rate (%)", fontsize=10)
-    ax2.set_ylim(0, max(ablation_df["System_FSR(%)"].max() * 1.18, 22))
-    ax2.legend(fontsize=8, loc="upper right")
+    ax2.set_xticklabels(labels, fontsize=9.5)
+    ax2.set_title("Pairwise Error Rates Across Ablation Scenarios", pad=12)
+    ax2.set_ylabel("Error Rate (%)")
+    ax2.set_ylim(0, max(ablation_df["System_FSR(%)"].max() * 1.22, 25))
+    ax2.legend(fontsize=8.5, loc="upper right", frameon=True, facecolor="white", framealpha=0.9)
+
     for b in list(b1) + list(b2) + list(b3):
         h = b.get_height()
-        ax2.text(b.get_x() + b.get_width() / 2.0, h + 1.0, f"{h:.1f}%", ha="center", va="bottom", fontsize=7.5)
+        ax2.text(
+            b.get_x() + b.get_width() / 2.0,
+            h + 1.2,
+            f"{h:.1f}%",
+            ha="center",
+            va="bottom",
+            fontsize=7.8,
+            fontweight="bold",
+            rotation=90 if h > 0 else 0,
+        )
 
     plt.tight_layout()
     fig1_path = os.path.join(FIG_DIR, "ip3_ablation_4scenarios.png")
-    plt.savefig(fig1_path, dpi=300)
+    plt.savefig(fig1_path, dpi=300, bbox_inches="tight")
     plt.close()
 
     # --- Figure 2: Clustering Algorithm Comparison ---
-    fig, ax = plt.subplots(figsize=(9.5, 4.8))
+    fig, ax = plt.subplots(figsize=(10.5, 5.2))
+    short_methods = [
+        "ST-DBSCAN (min_samples=2)\n[Selected Optimal]",
+        "ST-DBSCAN (min_samples=3)\n[Strict Density]",
+        "HDBSCAN (min_cluster=2)\n[Hierarchical]",
+    ]
     x = np.arange(len(algo_df))
-    w = 0.35
-    b1 = ax.bar(x - w / 2, algo_df["FMR_pair(%)"], width=w, label="FMR_pair (%)", color="#e74c3c")
-    b2 = ax.bar(x + w / 2, algo_df["FSR_pair(%)"], width=w, label="FSR_pair (%)", color="#1f77b4")
-    ax.axhline(5.0, color="#e74c3c", linestyle="--", linewidth=1.0, label="FMR Target (≤ 5%)")
-    ax.axhline(15.0, color="#1f77b4", linestyle=":", linewidth=1.2, label="FSR Target (≤ 15%)")
+    w = 0.32
+    b1 = ax.bar(x - w / 2, algo_df["FMR_pair(%)"], width=w, label="FMR_pair (False Merge %)", color="#e74c3c")
+    b2 = ax.bar(x + w / 2, algo_df["FSR_pair(%)"], width=w, label="FSR_pair (False Split %)", color="#1f77b4")
+    ax.axhline(5.0, color="#e74c3c", linestyle="--", linewidth=1.2, label="FMR Target (≤ 5%)")
+    ax.axhline(15.0, color="#1f77b4", linestyle=":", linewidth=1.4, label="FSR Target (≤ 15%)")
     ax.set_xticks(x)
-    ax.set_xticklabels(algo_df["Method"], rotation=10, ha="right", fontsize=9)
-    ax.set_title("Clustering Algorithm & Density Comparison on Unseen Test Set", fontsize=11, fontweight="bold")
-    ax.set_ylabel("Pairwise Error Rate (%)", fontsize=10)
-    ax.set_ylim(0, max(algo_df["FSR_pair(%)"].max(), algo_df["FMR_pair(%)"].max()) * 1.25)
-    ax.legend(fontsize=8.5)
+    ax.set_xticklabels(short_methods, fontsize=10, fontweight="bold")
+    ax.set_title("Clustering Algorithm & Density Comparison on Unseen Test Set (N=775)", pad=12)
+    ax.set_ylabel("Pairwise Error Rate (%)")
+    ax.set_ylim(0, max(algo_df["FSR_pair(%)"].max(), algo_df["FMR_pair(%)"].max()) * 1.28)
+    ax.legend(fontsize=9, frameon=True, facecolor="white")
     for b in list(b1) + list(b2):
         h = b.get_height()
-        ax.text(b.get_x() + b.get_width() / 2.0, h + 0.5, f"{h:.2f}%", ha="center", va="bottom", fontsize=8)
+        ax.text(b.get_x() + b.get_width() / 2.0, h + 0.6, f"{h:.2f}%", ha="center", va="bottom", fontsize=9.5, fontweight="bold")
 
     plt.tight_layout()
     fig2_path = os.path.join(FIG_DIR, "ip3_stdbscan_vs_hdbscan.png")
-    plt.savefig(fig2_path, dpi=300)
+    plt.savefig(fig2_path, dpi=300, bbox_inches="tight")
     plt.close()
 
     # --- Figure 3: Clean Sensitivity Analysis ---
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 5.0))
-    ax1.plot(spatial_sens_df["eps_space(m)"], spatial_sens_df["FMR_pair(%)"], marker="o", linewidth=2, color="#c0392b", label="FMR_pair (%)")
-    ax1.plot(spatial_sens_df["eps_space(m)"], spatial_sens_df["System_FSR(%)"], marker="s", linewidth=2, color="#2980b9", label="System_FSR (%)")
-    ax1.plot(spatial_sens_df["eps_space(m)"], spatial_sens_df["Clustered_FSR(%)"], marker="^", linewidth=2, color="#16a085", label="Clustered_FSR (%)")
-    ax1.axhline(5.0, color="#c0392b", linestyle="--", linewidth=1.0, label="FMR Target (≤ 5%)")
-    ax1.axhline(15.0, color="#2980b9", linestyle=":", linewidth=1.2, label="FSR Target (≤ 15%)")
-    ax1.set_title("Spatial Radius Sensitivity (30m – 150m at 24h)", fontsize=11, fontweight="bold")
-    ax1.set_xlabel("Spatial Neighborhood Radius ε_space (meters)", fontsize=10)
-    ax1.set_ylabel("Pairwise Error Rate (%)", fontsize=10)
-    ax1.legend(fontsize=8)
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.5, 5.4))
+    ax1.plot(spatial_sens_df["eps_space(m)"], spatial_sens_df["FMR_pair(%)"], marker="o", markersize=7, linewidth=2.3, color="#c0392b", label="FMR_pair (%)")
+    ax1.plot(spatial_sens_df["eps_space(m)"], spatial_sens_df["System_FSR(%)"], marker="s", markersize=7, linewidth=2.3, color="#2980b9", label="System_FSR (End-to-End %)")
+    ax1.plot(spatial_sens_df["eps_space(m)"], spatial_sens_df["Clustered_FSR(%)"], marker="^", markersize=7, linewidth=2.3, color="#16a085", label="Clustered_FSR (Auto-Routed %)")
+    ax1.axvline(50.0, color="#7f8c8d", linestyle="-.", linewidth=1.1, label="Selected ε_space = 50m")
+    ax1.axhline(5.0, color="#c0392b", linestyle="--", linewidth=1.1, label="FMR Target (≤ 5%)")
+    ax1.axhline(15.0, color="#16a085", linestyle=":", linewidth=1.3, label="FSR Target (≤ 15%)")
+    ax1.set_title("Spatial Radius Sensitivity (30m – 150m at 24h)", pad=12)
+    ax1.set_xlabel("Spatial Neighborhood Radius ε_space (meters)")
+    ax1.set_ylabel("Pairwise Error Rate (%)")
+    ax1.set_ylim(0, 26)
+    ax1.legend(fontsize=8.2, loc="upper left", frameon=True, facecolor="white")
 
-    ax2.plot(spam_sens_df["Simulated_Spam_Ratio(%)"], spam_sens_df["Clustering_Only_WO"], marker="o", linewidth=2, color="#e67e22", label="Clustering Only (Work Orders)")
-    ax2.plot(spam_sens_df["Simulated_Spam_Ratio(%)"], spam_sens_df["Integrated_CityGuard_WO"], marker="s", linewidth=2, color="#27ae60", label="Integrated CityGuard v5 (Work Orders)")
-    ax2.set_title("Workload Robustness Under Varying Spam Ratios (10% – 50%)", fontsize=11, fontweight="bold")
-    ax2.set_xlabel("Incoming Spam Ratio (%)", fontsize=10)
-    ax2.set_ylabel("Generated Municipal Work Orders", fontsize=10)
-    ax2.legend(fontsize=8.5)
+    ax2.plot(spam_sens_df["Simulated_Spam_Ratio(%)"], spam_sens_df["Clustering_Only_WO"], marker="o", markersize=7, linewidth=2.3, color="#e67e22", label="Clustering Only (Work Orders)")
+    ax2.plot(spam_sens_df["Simulated_Spam_Ratio(%)"], spam_sens_df["Integrated_CityGuard_WO"], marker="s", markersize=7, linewidth=2.3, color="#27ae60", label="Integrated CityGuard v5 (Work Orders)")
+    for x_val, y_val, red_val in zip(
+        spam_sens_df["Simulated_Spam_Ratio(%)"],
+        spam_sens_df["Integrated_CityGuard_WO"],
+        spam_sens_df["Integrated_Reduction(%)"],
+    ):
+        ax2.annotate(
+            f"{int(y_val)} (-{red_val:.1f}%)",
+            (x_val, y_val),
+            textcoords="offset points",
+            xytext=(0, -16),
+            ha="center",
+            fontsize=8.5,
+            fontweight="bold",
+            color="#1e8449",
+        )
+    ax2.set_title("Workload Robustness Under Varying Spam Ratios (10% – 50%)", pad=12)
+    ax2.set_xlabel("Incoming Spam Ratio (%)")
+    ax2.set_ylabel("Generated Municipal Work Orders")
+    ax2.set_ylim(380, max(spam_sens_df["Clustering_Only_WO"]) * 1.12)
+    ax2.legend(fontsize=9, loc="upper left", frameon=True, facecolor="white")
 
     plt.tight_layout()
     fig3_path = os.path.join(FIG_DIR, "ip3_sensitivity_analysis.png")
-    plt.savefig(fig3_path, dpi=300)
+    plt.savefig(fig3_path, dpi=300, bbox_inches="tight")
     plt.close()
 
     return [fig1_path, fig2_path, fig3_path]
